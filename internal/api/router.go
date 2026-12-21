@@ -33,6 +33,7 @@ type Dependencies struct {
 	AdminSecureCookie bool
 	AdminAuthMode     string
 	FederationClient  federation.Introspector
+	AdminAPIKey       string
 
 	CheckSPHost bool
 	SPHost      string
@@ -152,7 +153,7 @@ func newAdminRouter(deps Dependencies) http.Handler {
 			local = admin.RequireSession(deps.AdminService, admin.RequireCSRF(deps.AdminService, handler))
 		}
 		local = admin.Conceal(concealCfg, local)
-		return adminAuthRoute(mode, deps.FederationClient, concealCfg, scope, local, handler)
+		return adminAuthRoute(mode, deps.FederationClient, deps.AdminAPIKey, concealCfg, scope, local, handler)
 	}
 
 	mux.Handle(
@@ -288,8 +289,17 @@ func newAdminRouter(deps Dependencies) http.Handler {
 	return mux
 }
 
-func adminAuthRoute(mode string, client federation.Introspector, concealCfg admin.ConcealmentConfig, scope string, local, handler http.Handler) http.Handler {
+func adminAuthRoute(mode string, client federation.Introspector, adminKey string, concealCfg admin.ConcealmentConfig, scope string, local, handler http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if federation.MatchesAdminKey(r, adminKey) {
+			// MW Web Admin signs people in itself and holds every scope.
+			subject := federation.OperatorFrom(r)
+			principal := admin.Principal{Source: "web-admin", IdentitySubject: &subject}
+			admin.RequireHost(concealCfg, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				handler.ServeHTTP(w, r.WithContext(admin.WithPrincipal(r.Context(), principal)))
+			})).ServeHTTP(w, r)
+			return
+		}
 		if strings.TrimSpace(r.Header.Get("Authorization")) != "" {
 			if mode == "local" || client == nil {
 				writeError(w, http.StatusUnauthorized, "unauthorized")

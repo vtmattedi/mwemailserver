@@ -2,6 +2,7 @@ package config
 
 import (
 	"fmt"
+	"github.com/vtmattedi/mw-email-server/internal/federation"
 	"net"
 	"net/url"
 	"os"
@@ -22,6 +23,7 @@ type Config struct {
 	AdminOrigins      []string
 	AdminSecureCookie bool
 	AdminAuthMode     string
+	AdminAPIKey       string
 
 	IdentityInternalBaseURL       string
 	IdentityIntrospectionClientID string
@@ -56,6 +58,14 @@ func Load() (Config, error) {
 		}
 	}
 
+	adminAPIKey := ""
+	if raw := strings.TrimSpace(os.Getenv("ADMIN_API_KEY")); raw != "" {
+		adminAPIKey, err = federation.ParseAdminKey(raw)
+		if err != nil {
+			return Config{}, err
+		}
+	}
+
 	authMode := strings.ToLower(env("ADMIN_AUTH_MODE", "local"))
 	if authMode != "local" && authMode != "hybrid" && authMode != "federated" {
 		return Config{}, fmt.Errorf("ADMIN_AUTH_MODE must be local, hybrid or federated")
@@ -76,6 +86,7 @@ func Load() (Config, error) {
 		AdminOrigins:      adminOrigins,
 		AdminSecureCookie: !strings.EqualFold(environment, "development"),
 		AdminAuthMode:     authMode,
+		AdminAPIKey:       adminAPIKey,
 
 		IdentityInternalBaseURL:       strings.TrimSpace(os.Getenv("MW_IDENTITY_INTERNAL_BASE_URL")),
 		IdentityIntrospectionClientID: strings.TrimSpace(os.Getenv("MW_IDENTITY_INTROSPECTION_CLIENT_ID")),
