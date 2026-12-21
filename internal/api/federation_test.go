@@ -48,7 +48,7 @@ func TestAdminAuthenticationModes(t *testing.T) {
 				w.WriteHeader(http.StatusNoContent)
 			})
 			stub := &routeIntrospector{principal: federation.Principal{Subject: "usr_1", Audience: "mw-mail", Scopes: []string{"mail.projects.read"}}, err: tt.introspectionErr}
-			handler := adminAuthRoute(tt.mode, stub, admin.ConcealmentConfig{}, "mail.projects.read", local, business)
+			handler := adminAuthRoute(tt.mode, stub, "", admin.ConcealmentConfig{}, "mail.projects.read", local, business)
 			req := httptest.NewRequest(http.MethodGet, "/admin/api/projects", nil)
 			req.Header.Set("Authorization", tt.header)
 			response := httptest.NewRecorder()
@@ -57,5 +57,37 @@ func TestAdminAuthenticationModes(t *testing.T) {
 				t.Fatalf("status=%d local=%d introspection=%d; want %d/%d/%d", response.Code, localCalls, stub.calls, tt.wantStatus, tt.wantLocalCalls, tt.wantIntrospectionCalls)
 			}
 		})
+	}
+}
+
+func TestAdminAuthRouteLetsTheWebAdminKeyIn(t *testing.T) {
+	key := "MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY"
+	local := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusTeapot) })
+	var subject string
+	business := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if p, ok := admin.PrincipalFromContext(r.Context()); ok && p.IdentitySubject != nil {
+			subject = *p.IdentitySubject
+		}
+		w.WriteHeader(http.StatusOK)
+	})
+	handler := adminAuthRoute("local", nil, key, admin.ConcealmentConfig{}, "mail.projects.read", local, business)
+	call := func(authorization string) int {
+		r := httptest.NewRequest(http.MethodGet, "/", nil)
+		r.Header.Set("X-MW-Operator", "usr_1")
+		if authorization != "" {
+			r.Header.Set("Authorization", authorization)
+		}
+		w := httptest.NewRecorder()
+		handler.ServeHTTP(w, r)
+		return w.Code
+	}
+	if code := call("Bearer " + key); code != http.StatusOK || subject != "web-admin:usr_1" {
+		t.Fatalf("got %d, subject %q", code, subject)
+	}
+	if code := call("Bearer wrong"); code != http.StatusUnauthorized {
+		t.Errorf("a wrong key: got %d", code)
+	}
+	if code := call(""); code != http.StatusTeapot {
+		t.Errorf("no header still reaches the session path: got %d", code)
 	}
 }

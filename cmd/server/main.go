@@ -87,6 +87,7 @@ func main() {
 		AdminSecureCookie:     cfg.AdminSecureCookie,
 		AdminAuthMode:         cfg.AdminAuthMode,
 		FederationClient:      federationClient,
+		AdminAPIKey:           cfg.AdminAPIKey,
 		CheckSPHost:           cfg.CheckSPHost,
 		SPHost:                cfg.SPHost,
 	})

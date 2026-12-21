@@ -45,7 +45,7 @@ On PowerShell, use `Copy-Item .env.example .env`. Edit the copy before starting:
 | `ADMIN_ORIGIN` / `ADMIN_DEV_ORIGIN` | Exact origins of the admin client you use; the example's production origin is a placeholder |
 | `CHECK_SP_HOST` | Set `false` for direct localhost requests; the example enables a deployment-specific host check |
 
-`ADMIN_API_KEY` in the existing example is a legacy field; the current server configuration does not use it for admin authentication. Do not treat it as a bootstrap credential.
+`ADMIN_API_KEY` is the key MW Web Admin holds: 32 random bytes in base64url, shared with Web Admin. Web Admin signs people in itself; the audit log records `web-admin:<subject>`. Older copies of this example used the name for an unused field, so replace any old value.
 
 ```sh
 go run ./cmd/server
